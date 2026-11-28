@@ -37,11 +37,11 @@ from security.crypto_tool import crypto_tool
 from security.hash_tool import hash_tool
 from security.password_tool import password_tool
 from security.security_audit import security_audit
-
+from security.url_safety import url_safety
 #<---Start_Menu--->
 def main():
     while True:
-        choice = input("Enter Number Item: \n >> 1.network menu(23) \n >> 2.system menu(4) \n >> 3.security menu(4) \n > 00.exit \n>>>").strip().lower()
+        choice = input("Enter Number Item: \n >> 1.network menu(23) \n >> 2.system menu(4) \n >> 3.security menu(5) \n > 00.exit \n>>>").strip().lower()
 
         match choice:
             case "1":
@@ -140,7 +140,7 @@ def system_menu():
 #<---Security_Menu--->
 def security_menu():
     while True:
-        choice = input("Security Menu: \n > 1.crypto_tool \n > 2.hash_tool \n > 3.password_tool \n > 4.security_audit \n > 0.back \n > 00.exit \n >>>").strip().lower()
+        choice = input("Security Menu: \n > 1.crypto_tool \n > 2.hash_tool \n > 3.password_tool \n > 4.security_audit \n > 5.url_safety \n > 0.back \n > 00.exit \n >>>").strip().lower()
 
         match choice:
             case "1":
@@ -150,7 +150,9 @@ def security_menu():
             case "3":
                 password_tool()
             case "4":
-                security_audit()       
+                security_audit()
+            case "5":
+                url_safety()      
             case "0":
                 return
             case "00":
