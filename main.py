@@ -24,7 +24,7 @@ from network.robots_sitemap import robots_sitemap
 from network.lan_transfer import lan_transfer
 from network.email_records import email_records
 from network.file_download import file_download
-
+from network.mtu_finder import mtu_finder
 #<---Import_System_Tools--->
 from system.system_info import system_info
 from system.process_viewer import process_viewer
@@ -45,7 +45,7 @@ from security.totp_tool import totp_tool
 #<---Start_Menu--->
 def main():
     while True:
-        choice = input("Enter Number Item: \n >> 1.network menu(23) \n >> 2.system menu(4) \n >> 3.security menu(10) \n > 00.exit \n>>>").strip().lower()
+        choice = input("Enter Number Item: \n >> 1.network menu(24) \n >> 2.system menu(4) \n >> 3.security menu(10) \n > 00.exit \n>>>").strip().lower()
 
         match choice:
             case "1":
@@ -63,7 +63,7 @@ def main():
 #<---Network_Menu--->
 def network_menu():
     while True:
-        choice = input("Enter command: \n > 1.ping \n > 2.portscan \n > 3.whois \n > 4.http_headers \n > 5.ssl_checker \n > 6.dns_lookup \n > 7.speedtest \n > 8.ping_sweep  \n > 9.wifi_info \n > 10.packet_sniffer \n > 11.tcp_check \n > 12.network_monitor \n > 13.http_server \n > 14.ip_blacklist \n > 15.site_monitor \n > 16.port_forward_check \n > 17.local_info \n > 18.domain_expiry \n > 19.dns_full \n > 20.robots_sitemap \n > 21.lan_transfer \n > 22.email_records \n > 23.file_download \n > 0.back \n > 00.exit \n>>>").strip().lower()
+        choice = input("Enter command: \n > 1.ping \n > 2.portscan \n > 3.whois \n > 4.http_headers \n > 5.ssl_checker \n > 6.dns_lookup \n > 7.speedtest \n > 8.ping_sweep  \n > 9.wifi_info \n > 10.packet_sniffer \n > 11.tcp_check \n > 12.network_monitor \n > 13.http_server \n > 14.ip_blacklist \n > 15.site_monitor \n > 16.port_forward_check \n > 17.local_info \n > 18.domain_expiry \n > 19.dns_full \n > 20.robots_sitemap \n > 21.lan_transfer \n > 22.email_records \n > 23.file_download \n > 24.mtu_finder \n> 0.back \n > 00.exit \n>>>").strip().lower()
 
         match choice:
             case "1":
@@ -111,7 +111,9 @@ def network_menu():
             case "22":
                 email_records()
             case "23":
-                file_download()                            
+                file_download() 
+            case "24":
+                mtu_finder()                           
             case "0":
                 return
             case "00":
