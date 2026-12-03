@@ -30,6 +30,7 @@ from system.system_info import system_info
 from system.process_viewer import process_viewer
 from system.open_connections import open_connections
 from system.disk_usage import disk_usage
+from system.usb_device_inspector import run_usb_inspector
 
 #<---Import_Security_Tools--->
 from security.crypto_tool import crypto_tool
@@ -45,7 +46,7 @@ from security.totp_tool import totp_tool
 #<---Start_Menu--->
 def main():
     while True:
-        choice = input("Enter Number Item: \n >> 1.network menu(24) \n >> 2.system menu(4) \n >> 3.security menu(10) \n > 00.exit \n>>>").strip().lower()
+        choice = input("Enter Number Item: \n >> 1.network menu(24) \n >> 2.system menu(5) \n >> 3.security menu(10) \n > 00.exit \n>>>").strip().lower()
 
         match choice:
             case "1":
@@ -125,7 +126,7 @@ def network_menu():
 #<---System_Menu--->
 def system_menu():
     while True:
-        choice = input("System Menu: \n > 1.system info \n > 2.process viewer \n > 3.open connections \n > 4.disk_usage \n > 0.back \n > 00.exit \n>>>").strip().lower()
+        choice = input("System Menu: \n > 1.system info \n > 2.process viewer \n > 3.open connections \n > 4.disk_usage \n > 5.run_usb_inspector \n > 0.back \n > 00.exit \n>>>").strip().lower()
 
         match choice:
             case "1":
@@ -135,7 +136,9 @@ def system_menu():
             case "3":
                 open_connections()
             case "4":
-                disk_usage()        
+                disk_usage()
+            case "5":
+                run_usb_inspector()        
             case "0":
                 return
             case "00":
