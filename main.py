@@ -30,8 +30,7 @@ from system.system_info import system_info
 from system.process_viewer import process_viewer
 from system.open_connections import open_connections
 from system.disk_usage import disk_usage
-from system.usb_device_inspector import run_usb_inspector
-
+from system.usb_devices import usb_devices
 #<---Import_Security_Tools--->
 from security.crypto_tool import crypto_tool
 from security.hash_tool import hash_tool
@@ -126,7 +125,7 @@ def network_menu():
 #<---System_Menu--->
 def system_menu():
     while True:
-        choice = input("System Menu: \n > 1.system info \n > 2.process viewer \n > 3.open connections \n > 4.disk_usage \n > 5.run_usb_inspector \n > 0.back \n > 00.exit \n>>>").strip().lower()
+        choice = input("System Menu: \n > 1.system info \n > 2.process viewer \n > 3.open connections \n > 4.disk_usage \n > 5.usb_devices \n > 0.back \n > 00.exit \n>>>").strip().lower()
 
         match choice:
             case "1":
@@ -138,7 +137,7 @@ def system_menu():
             case "4":
                 disk_usage()
             case "5":
-                run_usb_inspector()        
+                usb_devices()        
             case "0":
                 return
             case "00":
