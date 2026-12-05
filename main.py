@@ -42,10 +42,11 @@ from security.email_header import email_header
 from security.startup_viewer import startup_viewer
 from security.token_generator import token_generator
 from security.totp_tool import totp_tool
+from security.username_osint import username_osint
 #<---Start_Menu--->
 def main():
     while True:
-        choice = input("Enter Number Item: \n >> 1.network menu(24) \n >> 2.system menu(5) \n >> 3.security menu(10) \n > 00.exit \n>>>").strip().lower()
+        choice = input("Enter Number Item: \n >> 1.network menu(24) \n >> 2.system menu(5) \n >> 3.security menu(11) \n > 00.exit \n>>>").strip().lower()
 
         match choice:
             case "1":
@@ -148,7 +149,7 @@ def system_menu():
 #<---Security_Menu--->
 def security_menu():
     while True:
-        choice = input("Security Menu: \n > 1.crypto_tool \n > 2.hash_tool \n > 3.password_tool \n > 4.security_audit \n > 5.url_safety \n > 6.hosts_check \n > 7.email_header \n > 8.startup_viewer \n > 9.token_generator \n > 10.totp_tool \n > 0.back \n > 00.exit \n >>>").strip().lower()
+        choice = input("Security Menu: \n > 1.crypto_tool \n > 2.hash_tool \n > 3.password_tool \n > 4.security_audit \n > 5.url_safety \n > 6.hosts_check \n > 7.email_header \n > 8.startup_viewer \n > 9.token_generator \n > 10.totp_tool \n > 11.username_osint \n > 0.back \n > 00.exit \n >>>").strip().lower()
 
         match choice:
             case "1":
@@ -170,7 +171,9 @@ def security_menu():
             case "9":
                 token_generator()
             case "10":
-                totp_tool()      
+                totp_tool() 
+            case "11":
+                username_osint()     
             case "0":
                 return
             case "00":
