@@ -4,7 +4,8 @@ Website OSINT (passive reconnaissance)
 Pulls together the public-facing signals a website already exposes into one
 report: DNS records, certificate-transparency subdomains, HTTP security
 header grading, security.txt, Wayback Machine history, favicon fingerprint,
-and homepage metadata.
+homepage metadata, and a Wappalyzer-style technology fingerprint (CMS, JS
+frameworks, analytics, CDN, web server, e-commerce platform, ...).
 
 Scope
 -----
@@ -156,20 +157,27 @@ def dns_query(name: str, rtype: str, server: str = "1.1.1.1", timeout: float = T
 # ---------- HTTP helpers ----------
 
 def _http_get(url: str, timeout: float = TIMEOUT, max_bytes: int = 500_000):
-    """GET a URL; returns (status, headers_dict, body_bytes) or (None, {}, b"") on failure."""
+    """
+    GET a URL. Returns (status, headers_dict, body_bytes, set_cookie_list), or
+    (None, {}, b"", []) on failure. `set_cookie_list` keeps every Set-Cookie
+    header separately, since a dict would silently drop all but the last one.
+    """
     urlrequest, urlerror = _lazy_urllib()
     request = urlrequest.Request(url, headers={"User-Agent": USER_AGENT})
     try:
         with urlrequest.urlopen(request, timeout=timeout) as response:
-            return response.status, dict(response.headers), response.read(max_bytes)
+            cookies = response.headers.get_all("Set-Cookie") or []
+            return response.status, dict(response.headers), response.read(max_bytes), cookies
     except urlerror.HTTPError as error:
         try:
             body = error.read(max_bytes)
         except Exception:
             body = b""
-        return error.code, dict(error.headers or {}), body
+        headers = error.headers
+        cookies = headers.get_all("Set-Cookie") if headers and hasattr(headers, "get_all") else []
+        return error.code, dict(headers or {}), body, cookies or []
     except (urlerror.URLError, TimeoutError, OSError):
-        return None, {}, b""
+        return None, {}, b"", []
 
 
 # ---------- Result sections ----------
@@ -187,6 +195,7 @@ class WebsiteReport:
     wayback_last: str | None = None
     favicon_sha256: str | None = None
     meta: dict = field(default_factory=dict)
+    technologies: dict = field(default_factory=dict)
     tls_subject: str | None = None
     warnings: list = field(default_factory=list)
 
@@ -212,7 +221,7 @@ def gather_dns(domain: str) -> dict:
 
 def gather_ct_subdomains(domain: str, limit: int = 40) -> list[str]:
     """Passive subdomain discovery via certificate-transparency logs (crt.sh)."""
-    status, _headers, body = _http_get(f"https://crt.sh/?q=%25.{domain}&output=json", timeout=10)
+    status, _headers, body, _cookies = _http_get(f"https://crt.sh/?q=%25.{domain}&output=json", timeout=10)
     if status != 200 or not body:
         return []
     try:
@@ -258,7 +267,7 @@ def grade_security_headers(headers: dict) -> tuple[dict, str]:
 
 def check_security_txt(domain: str) -> str | None:
     for path in ("/.well-known/security.txt", "/security.txt"):
-        status, _headers, body = _http_get(f"https://{domain}{path}", timeout=5)
+        status, _headers, body, _cookies = _http_get(f"https://{domain}{path}", timeout=5)
         if status == 200 and body:
             return body.decode("utf-8", errors="replace")[:1000]
     return None
@@ -266,7 +275,7 @@ def check_security_txt(domain: str) -> str | None:
 
 def check_wayback(domain: str) -> tuple[str | None, str | None]:
     url = f"https://web.archive.org/cdx/search/cdx?url={domain}&output=json&fl=timestamp&collapse=timestamp:4"
-    status, _headers, body = _http_get(url + "&limit=1", timeout=8)
+    status, _headers, body, _cookies = _http_get(url + "&limit=1", timeout=8)
     first = None
     if status == 200 and body:
         try:
@@ -275,7 +284,7 @@ def check_wayback(domain: str) -> tuple[str | None, str | None]:
                 first = rows[1][0]
         except (json.JSONDecodeError, IndexError):
             pass
-    status, _headers, body = _http_get(url + "&limit=-1", timeout=8)
+    status, _headers, body, _cookies = _http_get(url + "&limit=-1", timeout=8)
     last = None
     if status == 200 and body:
         try:
@@ -289,7 +298,7 @@ def check_wayback(domain: str) -> tuple[str | None, str | None]:
 
 def fetch_favicon_hash(domain: str) -> str | None:
     import hashlib
-    status, _headers, body = _http_get(f"https://{domain}/favicon.ico", timeout=6, max_bytes=2_000_000)
+    status, _headers, body, _cookies = _http_get(f"https://{domain}/favicon.ico", timeout=6, max_bytes=2_000_000)
     if status == 200 and body:
         return hashlib.sha256(body).hexdigest()
     return None
@@ -308,6 +317,136 @@ def extract_meta(html: bytes) -> dict:
         if match:
             meta[key] = match.group(1)[:300]
     return meta
+
+
+# ---------- Technology fingerprinting (Wappalyzer-style) ----------
+#
+# Each signature can match on response headers, Set-Cookie names, the raw
+# HTML (covers inline <script> content, <script src="">, <link>, class
+# names, etc.), and <meta> tag values already pulled out by extract_meta.
+# A technology counts as detected if ANY one of its patterns matches
+# anywhere in its category -- same "any signal is enough" approach
+# Wappalyzer itself uses, which is why one page can show many technologies
+# at once (e.g. WordPress + WooCommerce + jQuery + Google Analytics).
+
+@dataclass
+class TechSignature:
+    name: str
+    category: str
+    headers: dict = field(default_factory=dict)   # header name (lower) -> regex
+    cookies: tuple = ()                            # regexes matched against cookie names
+    html: tuple = ()                                # regexes matched against the raw HTML
+    meta: dict = field(default_factory=dict)       # meta key (from extract_meta) -> regex
+
+
+TECH_SIGNATURES: list[TechSignature] = [
+    # --- CMS / site builders ---
+    TechSignature("WordPress", "CMS", html=(r"wp-content/", r"wp-includes/", r"/wp-json/"),
+                  cookies=(r"wordpress_", r"wp-settings-"), meta={"generator": r"WordPress"}),
+    TechSignature("WooCommerce", "E-commerce", html=(r"woocommerce", r"wc-ajax")),
+    TechSignature("Elementor", "Page builder", html=(r"elementor", r"wp-content/plugins/elementor")),
+    TechSignature("Joomla", "CMS", html=(r"Joomla!", r"/media/jui/"), meta={"generator": r"Joomla"}),
+    TechSignature("Drupal", "CMS", html=(r"Drupal\.settings", r"/sites/default/files"),
+                  headers={"x-generator": r"Drupal"}, meta={"generator": r"Drupal"}),
+    TechSignature("Shopify", "E-commerce", html=(r"cdn\.shopify\.com", r"Shopify\.theme"),
+                  headers={"x-shopify-stage": r".*"}),
+    TechSignature("Magento", "E-commerce", html=(r"/skin/frontend/", r"Mage\.Cookies", r"Magento_"),
+                  cookies=(r"frontend=",)),
+    TechSignature("PrestaShop", "E-commerce", html=(r"PrestaShop", r"/modules/ps_")),
+    TechSignature("Wix", "Website builder", html=(r"static\.wixstatic\.com", r"wix-warmup-data")),
+    TechSignature("Squarespace", "Website builder", html=(r"squarespace\.com", r"Static\.SQUARESPACE_CONTEXT")),
+    TechSignature("Webflow", "Website builder", html=(r"webflow\.com", r"data-wf-site")),
+    TechSignature("Ghost", "CMS", html=(r"ghost\.io",), meta={"generator": r"Ghost"}),
+
+    # --- JS frameworks / libraries ---
+    TechSignature("React", "JS framework", html=(r"data-reactroot", r"react-dom(\.min)?\.js", r"_react(root|Container)")),
+    TechSignature("Next.js", "JS framework", html=(r"/_next/static/", r"__NEXT_DATA__")),
+    TechSignature("Vue.js", "JS framework", html=(r"data-v-[0-9a-f]{6,}", r"__vue__", r"vue(\.min)?\.js")),
+    TechSignature("Nuxt.js", "JS framework", html=(r"__NUXT__", r"/_nuxt/")),
+    TechSignature("Angular", "JS framework", html=(r"ng-version=", r"ng-app", r"angular(\.min)?\.js")),
+    TechSignature("jQuery", "JS library", html=(r"jquery(-[\d.]+)?(\.min)?\.js",)),
+    TechSignature("Bootstrap", "CSS framework", html=(r"bootstrap(\.min)?\.css", r"bootstrap(\.bundle)?(\.min)?\.js")),
+    TechSignature("Tailwind CSS", "CSS framework", html=(r"tailwindcss", r"tailwind(\.min)?\.css")),
+    TechSignature("Font Awesome", "Font script", html=(r"font-?awesome", r"fontawesome\.com")),
+
+    # --- Analytics / tag managers / marketing ---
+    TechSignature("Google Analytics", "Analytics", html=(r"google-analytics\.com/analytics\.js", r"gtag\(['\"]config", r"googletagmanager\.com/gtag/js")),
+    TechSignature("Google Tag Manager", "Tag manager", html=(r"googletagmanager\.com/gtm\.js",)),
+    TechSignature("Facebook Pixel", "Analytics", html=(r"connect\.facebook\.net.*fbevents\.js", r"fbq\(")),
+    TechSignature("Hotjar", "Analytics", html=(r"static\.hotjar\.com",)),
+    TechSignature("HubSpot", "Marketing", html=(r"js\.hs-scripts\.com", r"hubspot\.com")),
+    TechSignature("Mailchimp", "Marketing", html=(r"list-manage\.com", r"mailchimp\.com")),
+    TechSignature("Intercom", "Customer support", html=(r"widget\.intercom\.io",)),
+    TechSignature("Zendesk", "Customer support", html=(r"zdassets\.com", r"zendesk\.com")),
+
+    # --- Payments / forms / captcha ---
+    TechSignature("Stripe", "Payments", html=(r"js\.stripe\.com",)),
+    TechSignature("PayPal", "Payments", html=(r"paypal\.com/sdk/js", r"paypalobjects\.com")),
+    TechSignature("reCAPTCHA", "Security", html=(r"google\.com/recaptcha", r"grecaptcha")),
+    TechSignature("hCaptcha", "Security", html=(r"hcaptcha\.com",)),
+
+    # --- Monitoring ---
+    TechSignature("Sentry", "Monitoring", html=(r"sentry-cdn\.com", r"Sentry\.init")),
+    TechSignature("New Relic", "Monitoring", html=(r"js-agent\.newrelic\.com",)),
+
+    # --- Fonts ---
+    TechSignature("Google Fonts", "Fonts", html=(r"fonts\.googleapis\.com",)),
+
+    # --- Web servers / infrastructure ---
+    TechSignature("Nginx", "Web server", headers={"server": r"nginx"}),
+    TechSignature("Apache", "Web server", headers={"server": r"Apache"}),
+    TechSignature("Microsoft IIS", "Web server", headers={"server": r"Microsoft-IIS"}),
+    TechSignature("LiteSpeed", "Web server", headers={"server": r"LiteSpeed"}),
+    TechSignature("OpenResty", "Web server", headers={"server": r"openresty"}),
+    TechSignature("Varnish", "Caching", headers={"via": r"varnish", "x-varnish": r".*"}),
+    TechSignature("Cloudflare", "CDN / WAF", headers={"server": r"cloudflare", "cf-ray": r".*"}),
+    TechSignature("Amazon CloudFront", "CDN", headers={"via": r"CloudFront", "x-amz-cf-id": r".*"}),
+    TechSignature("Fastly", "CDN", headers={"x-served-by": r"cache-", "via": r"fastly"}),
+    TechSignature("PHP", "Programming language", headers={"x-powered-by": r"PHP"}, cookies=(r"PHPSESSID",)),
+    TechSignature("ASP.NET", "Web framework", headers={"x-powered-by": r"ASP\.NET", "x-aspnet-version": r".*"},
+                  cookies=(r"ASP\.NET_SessionId",)),
+    TechSignature("Express", "Web framework", headers={"x-powered-by": r"Express"}),
+]
+
+
+def detect_technologies(headers: dict, html: bytes, cookies: list, meta: dict) -> dict:
+    """
+    Run every signature and return {category: [tech names]}, sorted for
+    stable, readable output. `headers` is the raw response-headers dict,
+    `cookies` the list of Set-Cookie header values, `html` the raw body.
+    """
+    lower_headers = {k.lower(): v for k, v in headers.items()}
+    html_text = html.decode("utf-8", errors="replace") if html else ""
+    cookie_names = " ".join(cookies)
+
+    found: dict[str, set] = {}
+    for sig in TECH_SIGNATURES:
+        matched = False
+        for header_name, pattern in sig.headers.items():
+            value = lower_headers.get(header_name)
+            if value and re.search(pattern, value, re.I):
+                matched = True
+                break
+        if not matched:
+            for pattern in sig.cookies:
+                if re.search(pattern, cookie_names, re.I):
+                    matched = True
+                    break
+        if not matched:
+            for pattern in sig.html:
+                if re.search(pattern, html_text, re.I):
+                    matched = True
+                    break
+        if not matched:
+            for meta_key, pattern in sig.meta.items():
+                value = meta.get(meta_key)
+                if value and re.search(pattern, value, re.I):
+                    matched = True
+                    break
+        if matched:
+            found.setdefault(sig.category, set()).add(sig.name)
+
+    return {category: sorted(names) for category, names in sorted(found.items())}
 
 
 def fetch_tls_subject(domain: str) -> str | None:
@@ -335,15 +474,16 @@ def gather_website_report(domain: str, do_ct: bool = True, do_wayback: bool = Tr
     if do_ct:
         report.subdomains_ct = gather_ct_subdomains(domain)
 
-    status, headers, body = _http_get(f"https://{domain}/")
+    status, headers, body, cookies = _http_get(f"https://{domain}/")
     if status is None:
-        status, headers, body = _http_get(f"http://{domain}/")
+        status, headers, body, cookies = _http_get(f"http://{domain}/")
         if status is not None:
             report.warnings.append("Site only answered on plain HTTP, not HTTPS.")
     report.http_status = status
     if status is not None:
         report.security_headers, report.security_score = grade_security_headers(headers)
         report.meta = extract_meta(body)
+        report.technologies = detect_technologies(headers, body, cookies, report.meta)
     else:
         report.warnings.append("Could not fetch the homepage over HTTP(S).")
 
@@ -376,6 +516,11 @@ def print_report(report: WebsiteReport) -> None:
             print(f"  ... and {len(report.subdomains_ct) - 20} more (see export)")
 
     print(f"\nHTTP status: {report.http_status}")
+    if report.technologies:
+        print("\nTechnologies detected (Wappalyzer-style fingerprint):")
+        for category, names in report.technologies.items():
+            print(f"  {category:<22}: {', '.join(names)}")
+
     if report.security_score:
         print(f"Security header grade: {report.security_score}")
         for name, value in report.security_headers.items():
@@ -422,6 +567,7 @@ def build_report_dict(report: WebsiteReport) -> dict:
         "wayback_last": report.wayback_last,
         "favicon_sha256": report.favicon_sha256,
         "meta": report.meta,
+        "technologies": report.technologies,
         "warnings": report.warnings,
     }
 
