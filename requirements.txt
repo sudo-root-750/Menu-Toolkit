@@ -1,0 +1,4 @@
+typer>=0.9.0
+psutil>=5.9.0
+crytography>=41.0.0
+phonenumbers>=9.0.45
