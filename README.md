@@ -8,7 +8,7 @@ for everyday network, system, and security tasks, built with Python and
 Enter Number Item:
  >> 1. network menu (24)
  >> 2. system menu (5)
- >> 3. security menu (10)
+ >> 3. security menu (14)
  > 00. exit
 ```
 
@@ -29,11 +29,11 @@ download (resume) · mtu finder
 system info · process viewer · open connections · disk usage · usb
 devices (list / inspect)
 
-### Security (10)
+### Security (14)
 encrypt / decrypt · hash generator · password tool · security audit ·
 url safety checker · hosts file checker · email header analyzer ·
 startup programs viewer · token / key generator · 2FA code generator
-(TOTP)
+(TOTP) · username osint · phone osint · website osint · email osint
 
 ## Requirements
 
@@ -65,7 +65,7 @@ Menu-Toolkit/
 ├── requirements.txt
 ├── network/              # 24 network tools + shared helpers (common.py, dns_client.py)
 ├── system/                # 5 system tools
-└── security/              # 10 security tools
+└── security/              # 14 security tools
 ```
 
 ## Platform notes
